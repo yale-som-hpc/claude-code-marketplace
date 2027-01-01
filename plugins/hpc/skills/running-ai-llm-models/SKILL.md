@@ -50,12 +50,12 @@ GPUs here are shared by everyone at SOM. Waste takes them from someone else.
 
 - **Try many different prompts.** SOM-hosted models are nearly free on the margin. Prefer extensive upfront experimentation before bulk runs. See [DSPy](https://dspy.ai) and other prompt optimization strategies ([github](https://github.com/topics/prompt-optimization), [arxiv](https://arxiv.org/search/?searchtype=all&query=%22prompt+optimization%22&abstracts=show&size=50&order=), web search left DIY).
 - **Use frontier models as teachers.** Frontier models can _teach_ weaker models. In particular, use expensive frontier models to write training examples/labels. Keep these under version control or similar. In unverifiable domains, consider consensus by ensembles of frontier models for training examples/labels, but beware of costs.
-- **Experiment with inference knobs.** Reasoning, max tokens, temperature, structured outputs, etc. 
+- **Experiment with inference knobs.** Reasoning, max tokens, temperature, structured outputs, etc.
 - **Consider specialized models** such as "system-1" decision models; fine-tuned models; or traditional ML such [LightGBM](https://lightgbm.readthedocs.io), which can substitute or complement for traditional LLMs.
 - **Consider agentic workflows** using [PydanticAI](https://github.com/pydantic/pydantic-ai), [LangChain](https://github.com/langchain-ai/langchain) or similar with [agent coordination patterns](https://claude.com/resources/articles/multi-agent-coordination-patterns) and [tool calling](https://pydantic.dev/docs/ai/tools-toolsets/tools/).
 - **Give agents search tools.** Ripgrep, SQLite with FTS5, DuckDB FTS, or Xapian. For vector search, consider SQLite vec1, LanceDB, FAISS, and DuckDB VSS. For large, persistent indexes, consider Meilisearch *not on the HPC*!
 - **For search, retrieve, then rank.** Use traditional search, fuzzy matching or embeddings to generate candidates. Have an LLM adjudicate.
-- **Ask for and front-load evidence in responses.** Asking for evidence/support _before_ label/conclusion improves responses. Can be used in plaintext and structured responses. 
+- **Ask for and front-load evidence in responses.** Asking for evidence/support _before_ label/conclusion improves responses. Can be used in plaintext and structured responses.
 - **Prefer selection to generation.** Number paragraphs, records, etc. Have the model return IDs instead of reproducing text. Validity easily enforced and fewer errors.
 - **Allow abstention.** Give models an explicit way to report uncertainty or insufficient evidence.
 - **Escalate difficult cases.** Route ambiguous cases and disagreements to stronger models or workflows.
@@ -63,7 +63,7 @@ GPUs here are shared by everyone at SOM. Waste takes them from someone else.
 
 ## Getting answers efficiently
 
-- **Saturate the GPU.** Avoid blocking CPU and I/O work: do those ahead of time in batches. 
+- **Saturate the GPU.** Avoid blocking CPU and I/O work: do those ahead of time in batches.
 - **Keep active I/O on node-local storage.** Particularly important if results are highly concurrent. Avoid the networked filesystem particularly for temp files.
 - **Use concurrency/workers to feed the GPU/api.** Keep it saturated and respond to backpressure.
 - **Write prompts that are KV-cache friendly.** For repetitive prompts, put the common/shared part first and the changing/dynamic part last.
@@ -72,4 +72,3 @@ GPUs here are shared by everyone at SOM. Waste takes them from someone else.
 - **Cache intermediate work.** Changing a prompt shouldn't require repeating OCR, parsing or embedding.
 - **Save progress in batches.** Give each item a stable ID (ideally natural primary key). Track success and failure. If a job dies on page 780, only run the missing pages.
 - **Record what you ran.** Save the provider, model and revision if known, date, prompt, reasoning and sampling settings, output budget and schema. For your own job, record the engine version and GPU type too. Reuse results only when the inputs and run settings match. Even at temperature zero, answers can change between runs.
-
