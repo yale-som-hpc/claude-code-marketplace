@@ -53,15 +53,14 @@ GPUs here are shared by everyone at SOM. Waste takes them from someone else.
 - **Experiment with inference knobs.** Reasoning, max tokens, temperature, structured outputs, etc. 
 - **Consider specialized models** such as "system-1" decision models; fine-tuned models; or traditional ML such [LightGBM](https://lightgbm.readthedocs.io), which can substitute or complement for traditional LLMs.
 - **Consider agentic workflows** using [PydanticAI](https://github.com/pydantic/pydantic-ai), [LangChain](https://github.com/langchain-ai/langchain) or similar with [agent coordination patterns](https://claude.com/resources/articles/multi-agent-coordination-patterns) and [tool calling](https://pydantic.dev/docs/ai/tools-toolsets/tools/).
-- **Give agents search tools.** SQLite with FTS5 makes a surprisingly good starting point for RAG.
-- **Ask for evidence.** Request supporting quotations and programmatically verify them against the source.
-- **Retrieve, then rank.** Use traditional search, fuzzy matching or embeddings to generate candidates. Have an LLM adjudicate.
-- **Prefer selection to generation.** Number paragraphs, records, etc. Have the model return IDs instead of reproducing text.
+- **Give agents search tools.** Ripgrep, SQLite with FTS5, DuckDB FTS, or Xapian. For vector search, consider SQLite vec1, LanceDB, FAISS, and DuckDB VSS. For large, persistent indexes, consider Meilisearch *not on the HPC*!
+- **For search, retrieve, then rank.** Use traditional search, fuzzy matching or embeddings to generate candidates. Have an LLM adjudicate.
+- **Ask for and front-load evidence in responses.** Asking for evidence/support _before_ label/conclusion improves responses. Can be used in plaintext and structured responses. 
+- **Prefer selection to generation.** Number paragraphs, records, etc. Have the model return IDs instead of reproducing text. Validity easily enforced and fewer errors.
 - **Allow abstention.** Give models an explicit way to report uncertainty or insufficient evidence.
-- **Escalate difficult cases.** Route ambiguous cases and disagreements to stronger models or humans.
-- **Blind independent reviewers.** Avoid showing subsequent reviewers (human or AI) earlier judgments.
-- **Maintain a gold standard.** Reserve independently labeled examples for evaluating your pipeline.
-- **Audit successes.** Randomly inspect apparently successful results. Systematic errors can pass every automated check.
+- **Escalate difficult cases.** Route ambiguous cases and disagreements to stronger models or workflows.
+- **Audit successes and failures with fronteir models.** Randomly inspect results. Systematic errors can pass every automated check.
+- **Keep active I/O on node-local storage.** Particularly important if results are highly concurrent. Avoid the networked filesystem particulary for temp files.
 
 ## Getting answers efficiently
 
