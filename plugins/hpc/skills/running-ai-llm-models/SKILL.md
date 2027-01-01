@@ -1,6 +1,6 @@
 ---
 name: running-ai-llm-models
-description: Choose how to run LLMs and other AI models on the Yale SOM HPC cluster — the shared api.som.chat API first, then vLLM, SGLang, transformers or llama.cpp in your own Slurm job — and write clients that retry, validate and cache well without wasting shared GPUs. TRIGGER when calling api.som.chat, deciding between inference engines (vLLM, SGLang, transformers, llama.cpp, Ollama), planning LLM batch work over a dataset, or writing an LLM client for the cluster.
+description: Run LLMs over research datasets at Yale SOM. Try api.som.chat first, then choose and size a Slurm job if you need your own model. TRIGGER when calling the SOM LLM API, choosing between vLLM, SGLang, Transformers, llama.cpp and Ollama, or writing a client for concurrent inference, retries and resumable batch work.
 related:
   - serving-llms-with-vllm
   - serving-llms-with-sglang
@@ -9,94 +9,78 @@ related:
   - storing-ai-llm-models
   - using-gpus
   - managing-jobs
-updated: 2026-12-31
+updated: 2027-01-01
 ---
 # Running AI/LLM models
 
-Rule: use the shared API if its model is good enough. Run your own model only when you need a different model, settings the API does not offer, or volume it cannot give you. Then start the server, run your requests and stop, all in one job.
+**Try [api.som.chat](#apisomchat) first.** Run your own model when the research calls for a particular model, settings the API doesn't offer, or more throughput than it can give you.
 
 ## Good citizenship
 
 GPUs here are shared by everyone at SOM. Waste takes them from someone else.
 
-- **API first.** api.som.chat already has a model loaded. Calling it needs no marginal GPU job and has zero start-up time because it's always running. It's often a good choice for classification, summarization, extraction, etc. You can use it agentically, mix it with other APIs (like OpenRouter, OpenAI), etc. A fronteir model can optimize prompts to help the API model excel. Use GPUs on the HPC only after trying the API. 
-- **Measure before you size** when running your own model on the HPC GPUs. Run a brief experiments (10–100 examples, a few settings) and check the output. Iterate. Then size the full run from what you measured: GPU utilization (memory and processing), submission rate, time, etc.
-- **Smallest GPU that fits**: RTX 8000 or A100 before H100; one GPU unless the model does not fit; `--time` a little above the measured time, not the partition maximum. Never `--exclusive`. Smaller cards can be great for audio, images, and DIY neural networks.
-- **One job does the whole thing**: start the inference server, run the client, exit. The engine recipes stop the server when your client finishes. No server kept running "in case", no interactive GPU session while you write code. `scancel` jobs you no longer want.
-- **Don't block on each request.** Blocking work will leave a GPU unutilized. Do CPU or I/O work in advance so GPU work can be batched. Use concurrency to saturate the GPU when you have it.
-- **Send freely to the API, but honor `429`.** api.som.chat shares capacity between users and answers `429` with `Retry-After` backpressure to regulate QoS. 
-- **Share what's shared**: models and images from `/gpfs/project2/models`, not private copies ([storing-ai-llm-models](../storing-ai-llm-models/SKILL.md)).
-- **Use the recipes as written.** They keep the server private: a socket only your job can reach, plus a key. Don't open a port, and don't run models on login nodes.
-
-## Running your own models on the HPC
-
-Prefer [vLLM](https://github.com/vllm-project/vllm) or [SGLang](https://github.com/sgl-project/sglang), which are optmized for high-throughput research tasks. See ... Other options:
-
-- **[Transformers](https://github.com/huggingface/transformers)** for low-level access to underlying models (hidden states, specific layers). (Log-probabilities are available in vLLM and SGLang.)
-- **[llama.cpp](https://github.com/ggml-org/llama.cpp)** is a good fit for [GGUF models, CPU-only jobs and RTX 8000 GPUs](../running-gguf-models/SKILL.md).
-- **[Ollama](https://github.com/ollama/ollama)** is convenient for trying a model on your laptop. On the cluster, use llama.cpp for the same GGUF model but prefer vLLM or SGLang.
-
-## Weights and containers
-
-- **Models:** check `/gpfs/project2/models/models.txt` first, and use the snapshot path it lists. Never download inside a GPU job. See [storing-ai-llm-models](../storing-ai-llm-models/SKILL.md).
-- **Engines:** use the shared, pinned Apptainer images in `/gpfs/project2/models/containers/` (vLLM, SGLang, llama.cpp). Each one is a single file; you install nothing. Your own environment holds only your client (`openai`, `pydantic`, your code), about 4,000 files and 30 MB.
-- **Why containers:** a GPU Python environment (torch, CUDA libraries, the engine) is about 90,000 files (the one behind api.som.chat). One per person per engine slows the shared filesystem for everyone and goes stale. A container image is one file, read-only, the same for everyone, and pinned to a version.
-
-## The smoke test
-
-[`smoke.py`](smoke.py) sends one authenticated request and fails unless the answer is complete. It reads `OPENAI_BASE_URL`, `OPENAI_API_KEY` and `MODEL_ID`, so it checks the API and every OpenAI-compatible server (vLLM, SGLang, llama.cpp). Run it before processing real data.
+- **API first.** The model is already loaded. You can classify, summarize or extract data without waiting for a GPU job to start. You can also call it from an agent or mix it with other APIs. For example, have a frontier model improve your prompt on a few public examples, then see how well the SOM model does on held-out rows. Use only data approved for each service.
+- **Send freely to the API, but honor `429`.** Send as many concurrent requests as you need. The API shares capacity among users. When you get a `429`, pause submissions for the time in `Retry-After`, then resume.
+- **Measure before you size.** Run a few short experiments on 10–100 representative examples, including some long ones. Read the answers. Change the prompt or settings and try again. Measure usable answers per minute and, on your own GPU, memory use and utilization.
+- **Don't block on each request.** If you read a PDF, send one page, wait for the answer and then render the next page, the GPU spends much of its time waiting for you. Render ahead, send pages concurrently and write results in batches.
+- **Use the smallest GPU that does the job.** Try an RTX 8000 or A100 before an H100. Smaller cards can be great for audio, images and your own neural networks. Start with one GPU. Never request `--exclusive`.
+- **One job does the whole thing.** Prepare your data and client first. Start the server, run the client and stop the server in the same job. Don't hold a GPU while you write code. Use `scancel` for jobs you no longer need.
 
 ## api.som.chat
 
-OpenAI-compatible, self-hosted on the cluster's GPUs. You need a personal API key, a Python environment with `openai`, and data that is approved for this service.
+Call the API from your laptop or a CPU job. Get a personal key from the [SOM API dashboard](https://api.som.chat) and make it available as `SOM_LLM_KEY`. Keep keys out of code, notebooks, shell history and logs.
+
+Start with the [SOM LLM API examples](https://github.com/yale-som-hpc/som-llm-api-examples/tree/main/examples/python). There are working clients for classification, extraction, agents, bulk jobs and token log-probabilities.
+
+To check your setup, copy [smoke.py](smoke.py) into your project and run this in Bash with the [OpenAI Python client](https://github.com/openai/openai-python) installed. Choose a model ID from the list. The API's model can change.
 
 ```bash
-export OPENAI_BASE_URL=https://api.som.chat/v1
-export OPENAI_API_KEY=$(cat ~/.config/som-api-key)    # wherever you saved it, mode 0600; never in code, notebooks, or logs
-curl -fsS -H "Authorization: Bearer $OPENAI_API_KEY" "$OPENAI_BASE_URL/models"   # list model ids
-export MODEL_ID=<one id from that list>               # choose explicitly; record it with the run date
-.venv/bin/python smoke.py
+(
+  set +x
+  set -e
+  unset LLM_SOCKET
+  export OPENAI_BASE_URL=https://api.som.chat/v1
+  export OPENAI_API_KEY="${SOM_LLM_KEY:?Set SOM_LLM_KEY first}"
+  python -c 'from openai import OpenAI; print(*(m.id for m in OpenAI().models.list()), sep="\n")'
+  read -r -p "Model ID: " MODEL_ID
+  export MODEL_ID
+  python smoke.py
+)
 ```
 
-- It is shared and enforces fairness itself: send as many concurrent requests as you need. When you are over your share it answers **429 with `Retry-After`**; wait that long, then continue.
-- Call it from a CPU job or your laptop. Do not request a GPU to call an API.
+You should get `4`. That tells you the client can reach the model and get an answer. Now try a few rows where you know the right answer.
 
-## Client practices (API and your own server)
+## Running your own models on the HPC
 
-- **Set `max_tokens`** and check `finish_reason`. `"length"` means the answer was cut off: do not use or cache it.
-- **Reasoning models** (Qwen3/Qwen4 and similar): for extraction and classification, turn thinking off with `extra_body={"chat_template_kwargs": {"enable_thinking": False}}`. Otherwise short budgets get spent on reasoning.
-- **Structured output:** on servers that support it, pass `response_format={"type": "json_schema", "json_schema": {"name": ..., "schema": ...}}`, check the completion finished, and still validate locally (pydantic).
-- **Sampling:** start from the model card's recommended settings and read a sample of outputs before a large run. (A Qwen3.6 run with `repetition_penalty=1.5` and thinking on produced unusable output for most of 32,000 requests.)
-- **Retries:** retry only 408, 429, 5xx and timeouts; honor `Retry-After`; capped exponential backoff with jitter; a maximum number of attempts. Set `max_retries=0` on the SDK client so you do not retry twice.
-- **Concurrency:** a pool of workers (threads or an asyncio semaphore), not a blocking loop and not one task per row. Raise the pool size while throughput rises; on the API, 429s tell you when to back off.
-- **Cache validated results** keyed by model, model revision if known, prompt version, input, settings and schema. Reruns become free and identical. Store them in one SQLite or Parquet file, not one file per request (a million small files slows GPFS for everyone).
-- **Fixed instructions first, varying input last** in every prompt, so the server's prefix cache helps.
-- **Reproducibility:** outputs can differ slightly across batch sizes, server versions and GPU types even at temperature 0 (we measured 1–3% of lines). Record model, revision, engine and version, GPU type and sampling settings with results.
+**Prefer [vLLM](https://github.com/vllm-project/vllm) or [SGLang](https://github.com/sgl-project/sglang) for batch work.** Both keep the GPU busy by adding new requests to the batch as others finish. Start with the [vLLM recipe](../serving-llms-with-vllm/SKILL.md). For a big run, try the [SGLang recipe](../serving-llms-with-sglang/SKILL.md) on the same rows and compare usable answers per minute.
+
+- **[Transformers](https://github.com/huggingface/transformers)** gives you [direct access to the model](../running-llms-with-transformers/SKILL.md) if you want to inspect hidden states or change a layer. Both vLLM and SGLang can already return token log-probabilities.
+- **[llama.cpp](https://github.com/ggml-org/llama.cpp)** is a good fit for [GGUF models, CPU-only jobs and RTX 8000 GPUs](../running-gguf-models/SKILL.md).
+- **[Ollama](https://github.com/ollama/ollama)** is handy for trying a model on your laptop. On the cluster, use llama.cpp if you want to run the same GGUF file.
+
+## Weights and containers
+
+- **Share what's shared.** Check `/gpfs/project2/models/models.txt` for the model and `/gpfs/project2/models/containers.txt` for the engine. Use the paths listed there. If something's missing, [prepare it on a CPU node](../storing-ai-llm-models/SKILL.md) before requesting a GPU.
+- **Use the shared Apptainer images.** One of our inference environments contained nearly 90,000 files. Installing a copy for everyone slows down the shared filesystem. The same software fits in one shared image. You install only what your client needs.
+- **Keep the server private.** Use the recipes' keys and connection settings. vLLM and llama.cpp use a Unix socket. SGLang listens on loopback. Other jobs can share your node. Never expose the server to the network or run it on a login node.
+- **Test the connection.** Copy [smoke.py](smoke.py) alongside the server job script. The recipe supplies the address, key and model ID. If it sets `LLM_SOCKET`, use the socket transport in `smoke.py` in your own client too.
+
+## Client practices
+
+- **Keep requests in flight.** Use a thread pool or a fixed set of asyncio workers. Increase concurrency while throughput improves. For a million rows, feed the workers from a queue instead of creating a million tasks.
+- **Put the common part first.** Start each prompt with the same instructions and examples. Put the row last so the engine can reuse the work it did on the shared prefix.
+- **Spend tokens where they help.** For classification and extraction, try turning off thinking on Qwen models that support it with `extra_body={"chat_template_kwargs": {"enable_thinking": False}}`. Compare accuracy and speed on your sample.
+- **Check every answer.** Set `max_tokens` and inspect `finish_reason`. A response ending in `"length"` was cut off. Discard the partial answer and retry with a larger budget if appropriate. For structured output, request a JSON schema where supported and validate the result locally. Valid JSON can still contain the wrong answer.
+- **Handle retries in one place.** If your code handles retries, set `max_retries=0` on the SDK client. Honor `Retry-After`. For transient errors such as 408, 429, 503 and timeouts, back off with jitter and limit attempts. Check a bad request before resending it.
+- **Save progress in batches.** Keep a stable row ID and write validated results to a few files. A million tiny files slow GPFS for everyone. Log failures separately so you can resume after a time limit or node failure.
+- **Record what you ran.** Save the prompt, model ID and revision if known, date, sampling settings, schema and, for your own job, engine version and GPU type. Reuse a result only when the input, model, prompt, settings and schema match. Even at temperature zero, rerunning a batch can change answers.
 
 ## GPUs
 
-- **H100 80 GB** (`--partition=h100 --gres=gpu:h100:1`): FP8 models and the largest models.
-- **A100 40 or 80 GB** (`--partition=gpunormal --gres=gpu:a100:1`): vLLM and SGLang; BF16 models up to about 14B (40 GB) or 30B (80 GB) on one GPU.
-- **RTX 8000 48 GB, older** (`--partition=gpunormal --gres=gpu:rtx8000:1`, nodes c001–c008): llama.cpp, and transformers in float16. Not vLLM, which fails on the first request. No bfloat16.
+- **RTX 8000 (48 GB)** works for llama.cpp and many Transformers jobs in float16. Use `--partition=gpunormal --gres=gpu:rtx8000:1`.
+- **A100 (40 or 80 GB)** is the starting point for our vLLM and SGLang recipes. Use `--partition=gpunormal --gres=gpu:a100:1`. Check which size you got with `nvidia-smi`.
+- **H100 (80 GB)** is scarce. Request it for native FP8 or when your measurements justify it. Use `--partition=h100 --gres=gpu:h100:1`.
 
-Weights need roughly 2 GB per billion parameters in BF16, 1 GB in FP8, 0.5–0.6 GB at 4-bit, plus room for the KV cache (the per-request memory a server keeps).
+**Estimate memory, then measure.** A 14B model in BF16 needs about 28 GB for the weights alone. Leave room for the engine and the context it keeps for each active request. Try the longest prompts at the concurrency you plan to use. See [using GPUs](../using-gpus/SKILL.md).
 
-## Gotchas
-
-- Nothing restarts a job that dies (there is no `scrontab` here). Make clients resumable from their result cache.
-- Do not run real inference on login nodes or laptops; an unbounded local batch once froze a laptop.
-- If one node keeps failing to start GPU jobs, `--exclude` it and tell HPC support.
-
-## Checklist
-
-- [ ] Tried api.som.chat first, or have a reason not to.
-- [ ] Software chosen from the table; the shared container and a library model used where possible.
-- [ ] Short experiments run first; GPU, memory and `--time` sized from what they measured.
-- [ ] One job: server, client, exit. Smallest GPU that fits; no `--exclusive`.
-- [ ] `smoke.py` passes before real data.
-- [ ] Client sets `max_tokens`, checks `finish_reason`, retries 429/5xx with `Retry-After`, sends requests concurrently, validated packed cache.
-- [ ] Model, revision, engine version, GPU type and sampling recorded with results.
-
-## Further reading
-
-- [OpenAI Python client](https://github.com/openai/openai-python) — works with the API and every server here.
+**Estimate wall time from your pilot.** At 50 usable rows a second, 180,000 rows take about an hour. Add server startup, time to save results and a little margin. Set `--time` accordingly.
