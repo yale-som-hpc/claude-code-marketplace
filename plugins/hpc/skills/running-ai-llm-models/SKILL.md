@@ -49,7 +49,7 @@ GPUs here are shared by everyone at SOM. Waste takes them from someone else.
 ## Getting good answers
 
 - **Try many different prompts.** SOM-hosted models are nearly free on the margin. Prefer extensive upfront experimentation before bulk runs. See [DSPy](https://dspy.ai) and other prompt optimization strategies ([github](https://github.com/topics/prompt-optimization), [arxiv](https://arxiv.org/search/?searchtype=all&query=%22prompt+optimization%22&abstracts=show&size=50&order=), web search left DIY).
-- **Use fronteir models as teachers.** Fronteir models can _teach_ weaker models. In particular, use expensive fronteir models to write training examples/labels. Keep these under version control or similar. In unverifiable domains, consider consensus by ensembles of fronteir models for training examples/labels, but beware of costs.
+- **Use frontier models as teachers.** Frontier models can _teach_ weaker models. In particular, use expensive frontier models to write training examples/labels. Keep these under version control or similar. In unverifiable domains, consider consensus by ensembles of frontier models for training examples/labels, but beware of costs.
 - **Experiment with inference knobs.** Reasoning, max tokens, temperature, structured outputs, etc. 
 - **Consider specialized models** such as "system-1" decision models; fine-tuned models; or traditional ML such [LightGBM](https://lightgbm.readthedocs.io), which can substitute or complement for traditional LLMs.
 - **Consider agentic workflows** using [PydanticAI](https://github.com/pydantic/pydantic-ai), [LangChain](https://github.com/langchain-ai/langchain) or similar with [agent coordination patterns](https://claude.com/resources/articles/multi-agent-coordination-patterns) and [tool calling](https://pydantic.dev/docs/ai/tools-toolsets/tools/).
@@ -59,12 +59,12 @@ GPUs here are shared by everyone at SOM. Waste takes them from someone else.
 - **Prefer selection to generation.** Number paragraphs, records, etc. Have the model return IDs instead of reproducing text. Validity easily enforced and fewer errors.
 - **Allow abstention.** Give models an explicit way to report uncertainty or insufficient evidence.
 - **Escalate difficult cases.** Route ambiguous cases and disagreements to stronger models or workflows.
-- **Audit successes and failures with fronteir models.** Randomly inspect results. Systematic errors can pass every automated check.
-- **Keep active I/O on node-local storage.** Particularly important if results are highly concurrent. Avoid the networked filesystem particulary for temp files.
+- **Audit successes and failures with frontier models.** Randomly inspect results. Systematic errors can pass every automated check.
 
 ## Getting answers efficiently
 
 - **Saturate the GPU.** Avoid blocking CPU and I/O work: do those ahead of time in batches. 
+- **Keep active I/O on node-local storage.** Particularly important if results are highly concurrent. Avoid the networked filesystem particularly for temp files.
 - **Use concurrency/workers to feed the GPU/api.** Keep it saturated and respond to backpressure.
 - **Write prompts that are KV-cache friendly.** For repetitive prompts, put the common/shared part first and the changing/dynamic part last.
 - **Size the output budget.** Allow room for reasoning as well as the answer. Don't increase global limit for the occasional request that hits the limit, instead retry just those ones.
