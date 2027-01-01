@@ -4,7 +4,7 @@
 
 </div>
 
-This repo is a [Claude Code](https://code.claude.com/docs/en/overview) plugin marketplace of skills for Yale SOM research computing, centered on the Yale SOM HPC cluster (`hpc.som.yale.edu`) and covering general coding practices that help SOM scholars produce reproducible research. Install it into Claude Code to help write code, submit jobs, request GPUs, set up projects, query WRDS, review changes, and diagnose problems.
+This repo is a [Claude Code](https://code.claude.com/docs/en/overview) plugin marketplace of skills for Yale SOM research computing, centered on the Yale SOM HPC cluster (`hpc.som.yale.edu`) and covering general coding practices that help SOM scholars produce reproducible research. Install it into Claude Code to help write code, submit jobs, request GPUs, run large language models, set up projects, query WRDS, review changes, and diagnose problems.
 
 The skills were developed with two virtues in mind.
 
@@ -44,6 +44,20 @@ Start with [overview](plugins/hpc/skills/overview/SKILL.md) — it's the front d
 | [coding-in-r](plugins/hpc/skills/coding-in-r/SKILL.md) | General R: renv, tidyverse/data.table, here, style, CLI scripts, seeds. |
 | [running-r](plugins/hpc/skills/running-r/SKILL.md) | renv, Rscript Slurm jobs, BLAS thread control. |
 | [running-stata](plugins/hpc/skills/running-stata/SKILL.md) | Batch do-files, scratch temp, license courtesy. |
+
+### Large language models
+
+You can use these guides and example scripts without Claude Code. To try a model on the cluster, [find the shared weights](plugins/hpc/skills/storing-ai-llm-models/SKILL.md) in `/gpfs/project2/models/models.txt`, then [run a sample vLLM job](plugins/hpc/skills/serving-llms-with-vllm/SKILL.md) with a shared Apptainer image.
+
+| Skill | Purpose |
+|---|---|
+| [running-ai-llm-models](plugins/hpc/skills/running-ai-llm-models/SKILL.md) | Choose a workflow, check results on a sample, and scale up. |
+| [using-som-llm-api](plugins/hpc/skills/using-som-llm-api/SKILL.md) | Use api.som.chat without requesting a GPU. Send concurrent requests and handle rate limits. |
+| [storing-ai-llm-models](plugins/hpc/skills/storing-ai-llm-models/SKILL.md) | Find shared weights and containers, pin a model revision, or download a missing model. |
+| [serving-llms-with-vllm](plugins/hpc/skills/serving-llms-with-vllm/SKILL.md) | Run a vLLM server and your batch client in one Slurm job. |
+| [serving-llms-with-sglang](plugins/hpc/skills/serving-llms-with-sglang/SKILL.md) | Run a batch job with SGLang and tune memory and concurrency. |
+| [running-llms-with-transformers](plugins/hpc/skills/running-llms-with-transformers/SKILL.md) | Load a model in Python for custom generation or access to hidden states. |
+| [running-gguf-models](plugins/hpc/skills/running-gguf-models/SKILL.md) | Run GGUF models with llama.cpp. |
 
 ### Work with data
 

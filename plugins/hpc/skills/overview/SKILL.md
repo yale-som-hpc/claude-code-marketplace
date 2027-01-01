@@ -5,11 +5,14 @@ related:
   - connecting-securely
   - managing-jobs
   - using-gpus
+  - running-ai-llm-models
+  - using-som-llm-api
+  - storing-ai-llm-models
   - using-the-filesystem
   - installing-software
   - self-diagnosing-resource-use
   - staying-connected
-updated: 2026-06-10
+updated: 2027-01-01
 ---
 # Overview
 
@@ -55,6 +58,7 @@ sinfo -N -p h100 -o "%N %G %t"
 
 - Need to connect, tunnel, or fix SSH? Use [connecting securely](../connecting-securely/SKILL.md).
 - Need to submit jobs? Use [managing jobs](../managing-jobs/SKILL.md).
+- Working with LLMs? Start with [running LLMs](../running-ai-llm-models/SKILL.md). Try [api.som.chat](../using-som-llm-api/SKILL.md) without a GPU allocation, or [check the shared weights and Apptainer images](../storing-ai-llm-models/SKILL.md) before downloading a model.
 - Need a GPU? Use [using GPUs](../using-gpus/SKILL.md) first.
 - Need to move/store files? Use [using the filesystem](../using-the-filesystem/SKILL.md).
 - Need tools, modules, or binaries? Use [installing software](../installing-software/SKILL.md).
