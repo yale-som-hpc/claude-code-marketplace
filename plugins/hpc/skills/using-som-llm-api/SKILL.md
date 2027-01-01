@@ -50,15 +50,10 @@ The [SOM LLM API examples](https://github.com/yale-som-hpc/som-llm-api-examples)
 - **Reasoning.** On Qwen models whose chat template supports it, add `extra_body={"chat_template_kwargs": {"enable_thinking": False}}` to the completion call to turn thinking off. Try [thinking on](https://github.com/yale-som-hpc/som-llm-api-examples/blob/main/examples/python/06_thinking.py) on the same rows. Reasoning can use up `max_tokens` before you get a final answer.
 - **Agents.** See [an agent that calls local tools](https://github.com/yale-som-hpc/som-llm-api-examples/blob/main/examples/python/07_pydanticai_agents.py).
 
-## Tricks worth trying
+## Tips
 
-- **Reason first, format second.** Turn thinking on and ask for a short assessment with supporting evidence. Pass that answer to a second call with thinking off to fill in your JSON schema.
-- **Spend money on the hard cases.** Ask SOM for a single-token label (`A` or `B`) with thinking off and `logprobs=True, top_logprobs=5`. Use hand-labeled rows to learn when to trust the scores. Send close calls or missing scores to a human or an approved stronger model.
-- **Resolve OCR disagreements.** When two OCR engines disagree, send just the disputed line as an inline image crop alongside both readings. Ask the model to pick one or flag neither as correct.
-- **Let the model look things up.** Give an agent two local tools, `search(query)` over a SQLite FTS5 index and `read(page_id)`. Ask for a page ID and a quotation. Check in code that the quote occurs on that page.
-
-## Bulk work
-
+- **Break up tasks, don't one-shot.** Place separate requests that progress to the answer you're seeking, e.g. extraction -> reasoning -> structured response. You can use different settings for each (max tokens, thinking, etc.). If working in bulk, go stage-by-stage to get good KV-caching.
+- **Triage hard cases.** Ask SOM for a single-token label (`A` or `B`) with thinking off and `logprobs=True, top_logprobs=5`. Use hand-labeled rows to learn when to trust the scores. Send close calls to a stronger model or a different workflow.
 - **Keep requests in flight.** Feed independent rows to a pool of workers. As soon as one finishes, give it another row. Don't wait for the slowest request in each batch.
 - **Find the saturation point.** On representative rows, double concurrency while usable answers per minute improve. If extra workers only increase wait times or errors, step back. Available capacity changes throughout the day.
 - **Respect backpressure.** On `429`, pause new requests across your workers for at least `Retry-After`. Stagger the restart. If throttling persists, reduce concurrency and ramp up again later.
