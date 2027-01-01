@@ -27,7 +27,7 @@ updated: 2027-01-01
 ## Weights and containers
 
 - **Check before downloading new model weights.** See `/gpfs/project2/models/models.txt` for shared weights. You can request new models.
-- **Use the shared Apptainer images.** SGLang and vLLM can pull in tens of thousands of files. Save time and disk space reusing our pre-packaged images. Images are in `/gpfs/project2/models/`.
+- **Use the shared Apptainer images.** SGLang and vLLM can pull in tens of thousands of files. Save time and disk space reusing our pre-packaged images. Find images in `/gpfs/project2/models/containers/` and check `/gpfs/project2/models/containers.txt` for versions.
 - **Prepare before requesting a GPU.** Follow [storing models and containers](../storing-ai-llm-models/SKILL.md) if you need to add an image or download weights.
 
 ## GPUs
