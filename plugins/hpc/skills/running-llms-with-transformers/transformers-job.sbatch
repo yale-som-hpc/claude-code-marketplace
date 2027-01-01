@@ -5,7 +5,7 @@
 #   1. Set MODEL to a snapshot directory (contains config.json), e.g. from /gpfs/project2/models/models.txt.
 #   2. Set INPUT to a JSONL file with one {"id": ..., "prompt": "..."} per line; OUTPUT defaults to out.jsonl.
 #   3. Create the logs directory: mkdir -p logs
-#   Re-submitting with the same OUTPUT skips ids already written, so a timed-out job just continues.
+#   Re-submitting with the same OUTPUT skips matching completed rows, so a timed-out job just continues.
 #SBATCH --job-name=transformers-job
 #SBATCH --partition=gpunormal
 #SBATCH --gres=gpu:a100:1        # bf16 needs A100/H100; the RTX 8000 nodes are untested here
@@ -27,9 +27,10 @@ SCRIPT=${SCRIPT:-generate.py}   # relative to the directory you submit from (Slu
 [[ -f $INPUT ]] || { echo "no input file $INPUT"; exit 1; }
 [[ -f $SCRIPT ]] || { echo "no generate.py at $SCRIPT (set SCRIPT=...)"; exit 1; }
 INPUT=$(realpath "$INPUT"); SCRIPT=$(realpath "$SCRIPT")
-touch "$OUTPUT"; OUTPUT=$(realpath "$OUTPUT")
-
 umask 077
+[[ ! "$INPUT" -ef "$OUTPUT" && ! "$SCRIPT" -ef "$OUTPUT" ]] || { echo "Choose a separate output"; exit 1; }
+touch "$OUTPUT"; OUTPUT=$(realpath "$OUTPUT")
+export APPTAINERENV_IMAGE_PATH="$(realpath "$SIF")"
 STAGE=$(mktemp -d "/local/$USER-$SLURM_JOB_ID.XXXX")
 cleanup() { rm -rf "$STAGE" && echo "removed $STAGE"; }
 trap cleanup EXIT
@@ -42,6 +43,10 @@ export APPTAINERENV_MODEL=$MODEL APPTAINERENV_INPUT=/data/in.jsonl APPTAINERENV_
 export APPTAINERENV_USE_HUB_KERNELS=0
 export APPTAINERENV_BATCH=${BATCH:-16} APPTAINERENV_MAX_NEW_TOKENS=${MAX_NEW_TOKENS:-512}
 
+# Keep the allocation's CUDA mask through --cleanenv, including multi-device lists.
+if [[ -n ${CUDA_VISIBLE_DEVICES:-} ]]; then
+  export APPTAINERENV_CUDA_VISIBLE_DEVICES="$CUDA_VISIBLE_DEVICES"
+fi
 module purge
 module load apptainer
 apptainer exec --nv --cleanenv --no-home \
