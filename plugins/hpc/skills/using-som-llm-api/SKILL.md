@@ -52,8 +52,8 @@ The [SOM LLM API examples](https://github.com/yale-som-hpc/som-llm-api-examples)
 
 ## Tips
 
-- **Break up tasks, don't one-shot.** Place separate requests that progress to the answer you're seeking, e.g. extraction -> reasoning -> structured response. You can use different settings for each (max tokens, thinking, etc.). If working in bulk, go stage-by-stage to get good KV-caching.
-- **Triage hard cases.** Ask SOM for a single-token label (`A` or `B`) with thinking off and `logprobs=True, top_logprobs=5`. Use hand-labeled rows to learn when to trust the scores. Send close calls to a stronger model or a different workflow.
+- **Break up complex tasks.** Try separate calls to extract evidence, reason about it and format the answer. Tune thinking and `max_tokens` for each stage. In bulk, group requests that share a long, identical prefix so the server can reuse its KV cache.
+- **Triage hard cases.** Ask SOM for a single-token label (`A` or `B`) with thinking off and `logprobs=True, top_logprobs=5`. Use hand-labeled rows to learn when to trust the scores. If the scores are close or either label is missing from the top five, try a stronger model or a different workflow.
 - **Keep requests in flight.** Feed independent rows to a pool of workers. As soon as one finishes, give it another row. Don't wait for the slowest request in each batch.
 - **Find the saturation point.** On representative rows, double concurrency while usable answers per minute improve. If extra workers only increase wait times or errors, step back. Available capacity changes throughout the day.
 - **Respect backpressure.** On `429`, pause new requests across your workers for at least `Retry-After`. Stagger the restart. If throttling persists, reduce concurrency and ramp up again later.
