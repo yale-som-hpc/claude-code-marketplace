@@ -45,10 +45,17 @@ Expect `4`. Now try a few rows where you know the answer. Record the date and mo
 
 The [SOM LLM API examples](https://github.com/yale-som-hpc/som-llm-api-examples) use the same key. Start with the example closest to your task.
 
-- **Classification.** Try [single labels](https://github.com/yale-som-hpc/som-llm-api-examples/blob/main/examples/python/03_classify.py) or [token log-probabilities](https://github.com/yale-som-hpc/som-llm-api-examples/blob/main/examples/python/10_logprobs.py). Check how often the model is right at different scores before using a cutoff.
+- **Classification.** Try [single labels](https://github.com/yale-som-hpc/som-llm-api-examples/blob/main/examples/python/03_classify.py) or [token log-probabilities](https://github.com/yale-som-hpc/som-llm-api-examples/blob/main/examples/python/10_logprobs.py).
 - **Extraction.** See [JSON extraction and validation](https://github.com/yale-som-hpc/som-llm-api-examples/blob/main/examples/python/05_extract_json.py). Check `finish_reason` before parsing. A value of `"length"` means the response was cut off.
 - **Reasoning.** On Qwen models whose chat template supports it, add `extra_body={"chat_template_kwargs": {"enable_thinking": False}}` to the completion call to turn thinking off. Try [thinking on](https://github.com/yale-som-hpc/som-llm-api-examples/blob/main/examples/python/06_thinking.py) on the same rows. Reasoning can use up `max_tokens` before you get a final answer.
 - **Agents.** See [an agent that calls local tools](https://github.com/yale-som-hpc/som-llm-api-examples/blob/main/examples/python/07_pydanticai_agents.py).
+
+## Tricks worth trying
+
+- **Reason first, format second.** Turn thinking on and ask for a short assessment with supporting evidence. Pass that answer to a second call with thinking off to fill in your JSON schema.
+- **Spend money on the hard cases.** Ask SOM for a single-token label (`A` or `B`) with thinking off and `logprobs=True, top_logprobs=5`. Use hand-labeled rows to learn when to trust the scores. Send close calls or missing scores to a human or an approved stronger model.
+- **Resolve OCR disagreements.** When two OCR engines disagree, send just the disputed line as an inline image crop alongside both readings. Ask the model to pick one or flag neither as correct.
+- **Let the model look things up.** Give an agent two local tools, `search(query)` over a SQLite FTS5 index and `read(page_id)`. Ask for a page ID and a quotation. Check in code that the quote occurs on that page.
 
 ## Bulk work
 
