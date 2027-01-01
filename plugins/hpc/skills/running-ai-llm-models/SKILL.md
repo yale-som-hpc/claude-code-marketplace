@@ -53,6 +53,15 @@ GPUs here are shared by everyone at SOM. Waste takes them from someone else.
 - **Experiment with inference knobs.** Reasoning, max tokens, temperature, structured outputs, etc. 
 - **Consider specialized models** such as "system-1" decision models; fine-tuned models; or traditional ML such [LightGBM](https://lightgbm.readthedocs.io), which can substitute or complement for traditional LLMs.
 - **Consider agentic workflows** using [PydanticAI](https://github.com/pydantic/pydantic-ai), [LangChain](https://github.com/langchain-ai/langchain) or similar with [agent coordination patterns](https://claude.com/resources/articles/multi-agent-coordination-patterns) and [tool calling](https://pydantic.dev/docs/ai/tools-toolsets/tools/).
+- **Give agents search tools.** SQLite with FTS5 makes a surprisingly good starting point for RAG.
+- **Ask for evidence.** Request supporting quotations and programmatically verify them against the source.
+- **Retrieve, then rank.** Use traditional search, fuzzy matching or embeddings to generate candidates. Have an LLM adjudicate.
+- **Prefer selection to generation.** Number paragraphs, records, etc. Have the model return IDs instead of reproducing text.
+- **Allow abstention.** Give models an explicit way to report uncertainty or insufficient evidence.
+- **Escalate difficult cases.** Route ambiguous cases and disagreements to stronger models or humans.
+- **Blind independent reviewers.** Avoid showing subsequent reviewers (human or AI) earlier judgments.
+- **Maintain a gold standard.** Reserve independently labeled examples for evaluating your pipeline.
+- **Audit successes.** Randomly inspect apparently successful results. Systematic errors can pass every automated check.
 
 ## Getting answers efficiently
 
@@ -61,6 +70,7 @@ GPUs here are shared by everyone at SOM. Waste takes them from someone else.
 - **Write prompts that are KV-cache friendly.** For repetitive prompts, put the common/shared part first and the changing/dynamic part last.
 - **Size the output budget.** Allow room for reasoning as well as the answer. Don't increase global limit for the occasional request that hits the limit, instead retry just those ones.
 - **Watch for catastrophic/persistent errors** and stop your job. Don't just keep hammering server. For transient errors use exponential backoff with reasonable max wait. Use jitter.
+- **Cache intermediate work.** Changing a prompt shouldn't require repeating OCR, parsing or embedding.
 - **Save progress in batches.** Give each item a stable ID (ideally natural primary key). Track success and failure. If a job dies on page 780, only run the missing pages.
 - **Record what you ran.** Save the provider, model and revision if known, date, prompt, reasoning and sampling settings, output budget and schema. For your own job, record the engine version and GPU type too. Reuse results only when the inputs and run settings match. Even at temperature zero, answers can change between runs.
 
