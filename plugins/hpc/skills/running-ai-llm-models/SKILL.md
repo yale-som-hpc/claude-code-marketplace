@@ -52,7 +52,7 @@ You should get `4`. That tells you the client can reach the model and get an ans
 
 ## Running your own models on the HPC
 
-**Prefer [vLLM](https://github.com/vllm-project/vllm) or [SGLang](https://github.com/sgl-project/sglang) for batch work.** Both keep the GPU busy by adding new requests to the batch as others finish. Start with the [vLLM recipe](../serving-llms-with-vllm/SKILL.md). For a big run, try the [SGLang recipe](../serving-llms-with-sglang/SKILL.md) on the same rows and compare usable answers per minute.
+**Prefer [vLLM](https://github.com/vllm-project/vllm) or [SGLang](https://github.com/sgl-project/sglang) for batch work.** Each is optimized for bulk research work and uses GPUs efficiently. See the [vLLM recipe](../serving-llms-with-vllm/SKILL.md) and [SGLang recipe](../serving-llms-with-sglang/SKILL.md).
 
 - **[Transformers](https://github.com/huggingface/transformers)** gives you [direct access to the model](../running-llms-with-transformers/SKILL.md) if you want to inspect hidden states or change a layer. Both vLLM and SGLang can already return token log-probabilities.
 - **[llama.cpp](https://github.com/ggml-org/llama.cpp)** is a good fit for [GGUF models, CPU-only jobs and RTX 8000 GPUs](../running-gguf-models/SKILL.md).
@@ -60,15 +60,15 @@ You should get `4`. That tells you the client can reach the model and get an ans
 
 ## Weights and containers
 
-- **Share what's shared.** Check `/gpfs/project2/models/models.txt` for the model and `/gpfs/project2/models/containers.txt` for the engine. Use the paths listed there. If something's missing, [prepare it on a CPU node](../storing-ai-llm-models/SKILL.md) before requesting a GPU.
-- **Use the shared Apptainer images.** One of our inference environments contained nearly 90,000 files. Installing a copy for everyone slows down the shared filesystem. The same software fits in one shared image. You install only what your client needs.
+- **Check before downloading new model weights.** See `/gpfs/project2/models/models.txt` for shared weights. You can request new models.
+- **Use the shared Apptainer images.** SGLang and vLLM can pull in tens-of-thousands of files. Save time and diskspace reusing our pre-packaged images.
 - **Keep the server private.** Use the recipes' keys and connection settings. vLLM and llama.cpp use a Unix socket. SGLang listens on loopback. Other jobs can share your node. Never expose the server to the network or run it on a login node.
 - **Test the connection.** Copy [smoke.py](smoke.py) alongside the server job script. The recipe supplies the address, key and model ID. If it sets `LLM_SOCKET`, use the socket transport in `smoke.py` in your own client too.
 
 ## Client practices
 
 - **Keep requests in flight.** Use a thread pool or a fixed set of asyncio workers. Increase concurrency while throughput improves. For a million rows, feed the workers from a queue instead of creating a million tasks.
-- **Put the common part first.** Start each prompt with the same instructions and examples. Put the row last so the engine can reuse the work it did on the shared prefix.
+- **Write prompts that are KV-cache friendly.** For repetitive prompts, put the common/shared part first and the changing/dynamic part last. 
 - **Spend tokens where they help.** For classification and extraction, try turning off thinking on Qwen models that support it with `extra_body={"chat_template_kwargs": {"enable_thinking": False}}`. Compare accuracy and speed on your sample.
 - **Check every answer.** Set `max_tokens` and inspect `finish_reason`. A response ending in `"length"` was cut off. Discard the partial answer and retry with a larger budget if appropriate. For structured output, request a JSON schema where supported and validate the result locally. Valid JSON can still contain the wrong answer.
 - **Handle retries in one place.** If your code handles retries, set `max_retries=0` on the SDK client. Honor `Retry-After`. For transient errors such as 408, 429, 503 and timeouts, back off with jitter and limit attempts. Check a bad request before resending it.
