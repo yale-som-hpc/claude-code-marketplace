@@ -1,7 +1,8 @@
 ---
 name: running-ai-llm-models
-description: Run LLMs over research datasets at Yale SOM. Try api.som.chat first, then choose and size a Slurm job if you need your own model. TRIGGER when calling the SOM LLM API, choosing between vLLM, SGLang, Transformers, llama.cpp and Ollama, or writing a client for concurrent inference, retries and resumable batch work.
+description: Plan and run LLM research over datasets at Yale SOM. TRIGGER when choosing an API or inference engine, testing prompts and reasoning, evaluating results, sizing GPU jobs or designing concurrent, resumable batch work.
 related:
+  - using-som-llm-api
   - serving-llms-with-vllm
   - serving-llms-with-sglang
   - running-llms-with-transformers
@@ -13,42 +14,33 @@ updated: 2027-01-01
 ---
 # Running AI/LLM models
 
-**Try [api.som.chat](#apisomchat) first.** Run your own model when the research calls for a particular model, settings the API doesn't offer, or more throughput than it can give you.
+**Try [api.som.chat](../using-som-llm-api/SKILL.md) first.** Run your own model when the research calls for a particular model, settings the API doesn't offer, or more throughput than it can give you.
 
 ## Good citizenship
 
 GPUs here are shared by everyone at SOM. Waste takes them from someone else.
 
 - **API first.** The model is already loaded. You can classify, summarize or extract data without waiting for a GPU job to start. You can also call it from an agent or mix it with other APIs. For example, have a frontier model improve your prompt on a few public examples, then see how well the SOM model does on held-out rows. Use only data approved for each service.
-- **Send freely to the API, but honor `429`.** Send as many concurrent requests as you need. The API shares capacity among users. When you get a `429`, pause submissions for the time in `Retry-After`, then resume.
 - **Measure before you size.** Run a few short experiments on 10–100 representative examples, including some long ones. Read the answers. Change the prompt or settings and try again. Measure usable answers per minute and, on your own GPU, memory use and utilization.
-- **Don't block on each request.** If you read a PDF, send one page, wait for the answer and then render the next page, the GPU spends much of its time waiting for you. Render ahead, send pages concurrently and write results in batches.
 - **Use the smallest GPU that does the job.** Try an RTX 8000 or A100 before an H100. Smaller cards can be great for audio, images and your own neural networks. Start with one GPU. Never request `--exclusive`.
 - **One job does the whole thing.** Prepare your data and client first. Start the server, run the client and stop the server in the same job. Don't hold a GPU while you write code. Use `scancel` for jobs you no longer need.
 
-## api.som.chat
+## Getting good answers
 
-Call the API from your laptop or a CPU job. Get a personal key from the [SOM API dashboard](https://api.som.chat) and make it available as `SOM_LLM_KEY`. Keep keys out of code, notebooks, shell history and logs.
+- **Experiment with prompts and models.** Try a few ways of asking the same question. Read the mistakes. If two categories are easy to confuse, give the model an example of each. Save some hand-coded rows for testing that you never use to tune the prompt.
+- **Experiment with reasoning.** Try the same rows with reasoning on and off, where supported. Compare accuracy, time and cost per usable answer. You may want it off to extract dates and on to decide whether two records describe the same person.
+- **Constrain the output.** If you want one of five labels, give the model the five choices. For several fields, ask for a structured response. Decide what the model should return when the source doesn't say.
+- **Check the answers.** Reject empty or truncated responses. Check the structure and the values. A perfectly formatted date can still be the wrong date. Measure accuracy on your held-out rows before scaling up.
 
-Start with the [SOM LLM API examples](https://github.com/yale-som-hpc/som-llm-api-examples/tree/main/examples/python). There are working clients for classification, extraction, agents, bulk jobs and token log-probabilities.
+## Getting answers efficiently
 
-To check your setup, copy [smoke.py](smoke.py) into your project and run this in Bash with the [OpenAI Python client](https://github.com/openai/openai-python) installed. Choose a model ID from the list. The API's model can change.
-
-```bash
-(
-  set +x
-  set -e
-  unset LLM_SOCKET
-  export OPENAI_BASE_URL=https://api.som.chat/v1
-  export OPENAI_API_KEY="${SOM_LLM_KEY:?Set SOM_LLM_KEY first}"
-  python -c 'from openai import OpenAI; print(*(m.id for m in OpenAI().models.list()), sep="\n")'
-  read -r -p "Model ID: " MODEL_ID
-  export MODEL_ID
-  python smoke.py
-)
-```
-
-You should get `4`. That tells you the client can reach the model and get an answer. Now try a few rows where you know the right answer.
+- **Don't block on each request.** One PDF can give you hundreds of independent requests. Render pages ahead, send several at once and use page numbers to put the answers back in order. Keep the GPU busy while you do CPU work and I/O.
+- **Keep requests in flight.** Feed a pool of workers from a queue. Increase concurrency while throughput improves. Count requests in flight, since one document might generate many calls.
+- **Write prompts that are KV-cache friendly.** For repetitive prompts, put the common/shared part first and the changing/dynamic part last.
+- **Size the output budget.** Allow room for reasoning as well as the answer. Look at the rows that hit the limit before raising it for every request.
+- **Handle retries in one place.** Honor the server's instructions to slow down. For transient errors, wait progressively longer between attempts, add some randomness and limit retries. Fix invalid requests before resending them.
+- **Save progress in batches.** Give each item a stable ID. Write validated results to a few files and track failures separately. If a job dies on page 780, you should only have to run the missing pages.
+- **Record what you ran.** Save the provider, model and revision if known, date, prompt, reasoning and sampling settings, output budget and schema. For your own job, record the engine version and GPU type too. Reuse results only when the inputs and run settings match. Even at temperature zero, answers can change between runs.
 
 ## Running your own models on the HPC
 
@@ -61,19 +53,9 @@ You should get `4`. That tells you the client can reach the model and get an ans
 ## Weights and containers
 
 - **Check before downloading new model weights.** See `/gpfs/project2/models/models.txt` for shared weights. You can request new models.
-- **Use the shared Apptainer images.** SGLang and vLLM can pull in tens-of-thousands of files. Save time and diskspace reusing our pre-packaged images.
-- **Keep the server private.** Use the recipes' keys and connection settings. vLLM and llama.cpp use a Unix socket. SGLang listens on loopback. Other jobs can share your node. Never expose the server to the network or run it on a login node.
-- **Test the connection.** Copy [smoke.py](smoke.py) alongside the server job script. The recipe supplies the address, key and model ID. If it sets `LLM_SOCKET`, use the socket transport in `smoke.py` in your own client too.
-
-## Client practices
-
-- **Keep requests in flight.** Use a thread pool or a fixed set of asyncio workers. Increase concurrency while throughput improves. For a million rows, feed the workers from a queue instead of creating a million tasks.
-- **Write prompts that are KV-cache friendly.** For repetitive prompts, put the common/shared part first and the changing/dynamic part last. 
-- **Spend tokens where they help.** For classification and extraction, try turning off thinking on Qwen models that support it with `extra_body={"chat_template_kwargs": {"enable_thinking": False}}`. Compare accuracy and speed on your sample.
-- **Check every answer.** Set `max_tokens` and inspect `finish_reason`. A response ending in `"length"` was cut off. Discard the partial answer and retry with a larger budget if appropriate. For structured output, request a JSON schema where supported and validate the result locally. Valid JSON can still contain the wrong answer.
-- **Handle retries in one place.** If your code handles retries, set `max_retries=0` on the SDK client. Honor `Retry-After`. For transient errors such as 408, 429, 503 and timeouts, back off with jitter and limit attempts. Check a bad request before resending it.
-- **Save progress in batches.** Keep a stable row ID and write validated results to a few files. A million tiny files slow GPFS for everyone. Log failures separately so you can resume after a time limit or node failure.
-- **Record what you ran.** Save the prompt, model ID and revision if known, date, sampling settings, schema and, for your own job, engine version and GPU type. Reuse a result only when the input, model, prompt, settings and schema match. Even at temperature zero, rerunning a batch can change answers.
+- **Use the shared Apptainer images.** SGLang and vLLM can pull in tens of thousands of files. Save time and disk space reusing our pre-packaged images.
+- **Prepare before requesting a GPU.** Follow [storing models and containers](../storing-ai-llm-models/SKILL.md) if you need to add an image or download weights.
+- **Keep the server private.** Other jobs can share your node. Use the recipe's connection settings and test with a small request before sending real data. Never run inference on a login node.
 
 ## GPUs
 
