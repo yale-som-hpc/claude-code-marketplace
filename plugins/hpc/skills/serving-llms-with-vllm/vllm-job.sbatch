@@ -27,7 +27,12 @@ umask 077
 STAGE=$(mktemp -d "/local/$USER-$SLURM_JOB_ID.XXXX")
 SERVER_PID=""
 cleanup() {
-  if [[ -n $SERVER_PID ]]; then kill -TERM "$SERVER_PID" 2>/dev/null || true; wait "$SERVER_PID" 2>/dev/null || true; fi
+  if [[ -n $SERVER_PID ]]; then
+    kill -TERM "$SERVER_PID" 2>/dev/null || true
+    for _ in {1..15}; do kill -0 "$SERVER_PID" 2>/dev/null || break; sleep 1; done
+    kill -KILL "$SERVER_PID" 2>/dev/null || true
+    wait "$SERVER_PID" 2>/dev/null || true
+  fi
   rm -rf "$STAGE" && echo "removed $STAGE"
 }
 trap cleanup EXIT   # Slurm also kills anything left in the job when the script ends
@@ -49,6 +54,10 @@ export APPTAINERENV_PYTHONNOUSERSITE=1 APPTAINERENV_VLLM_NO_USAGE_STATS=1
 # vLLM's GPU worker opens NCCL/gloo/ZMQ sockets on the node's network address unless told otherwise; keep them on loopback.
 export APPTAINERENV_VLLM_HOST_IP=127.0.0.1 APPTAINERENV_NCCL_SOCKET_IFNAME=lo APPTAINERENV_GLOO_SOCKET_IFNAME=lo
 
+# Keep the allocation's CUDA mask through --cleanenv, including multi-device lists.
+if [[ -n ${CUDA_VISIBLE_DEVICES:-} ]]; then
+  export APPTAINERENV_CUDA_VISIBLE_DEVICES="$CUDA_VISIBLE_DEVICES"
+fi
 module purge
 module load apptainer
 apptainer exec --nv --cleanenv --no-home \
@@ -60,7 +69,7 @@ SERVER_PID=$!
 
 # Wait for readiness: first start compiles kernels, so allow up to 30 minutes; stop early if the server died.
 deadline=$((SECONDS + 1800))
-until curl -fs --unix-socket "$SOCK" --max-time 5 -o /dev/null http://localhost/health; do
+until curl -fs --noproxy "*" --unix-socket "$SOCK" --max-time 5 -o /dev/null http://localhost/health; do
   kill -0 "$SERVER_PID" 2>/dev/null || { echo "vLLM exited during startup; see the log above"; exit 1; }
   (( SECONDS < deadline )) || { echo "vLLM not ready after 30 min"; exit 1; }
   sleep 5
